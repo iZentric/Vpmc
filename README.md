@@ -23,17 +23,23 @@ Bifează: **Files** (Read + Write), **Control** (console/start/stop/restart), **
 ⚠️ E cheia din contul de **client** (pagina ta), nu „Application API" (aia e de admin și n-are acces la server).
 
 ### 2. ID-ul serverului
-Din URL: `https://panel.exemplu.ro/server/1a2b3c4d` → `1a2b3c4d`.
+Pe panelul tău (**Viper-MC**, `http://169.58.65.236`) intri și deschizi serverul; URL-ul arată ca
+`http://169.58.65.236/server/1a2b3c4d` → ID-ul e `1a2b3c4d`.
 Dacă ai **un singur** server pe cont, poți sări peste `PTERO_SERVER` — scriptul îl detectează singur.
+
+> **Verificare rapidă**: după ce pui `PTERO_API_KEY`, rulează workflow-ul cu comanda **`doctor`** —
+> îți spune în clar dacă cheia merge, ce servere vede, ce permisiuni are și dacă API-ul de fișiere răspunde.
 
 ### 3. Secrete în GitHub
 Repo → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**:
 
-| Secret | Valoare |
-|---|---|
-| `PTERO_URL` | `https://panel.exemplu.ro` (fără `/` la final) |
-| `PTERO_API_KEY` | `ptlc_...` cheia de la pasul 1 |
-| `PTERO_SERVER` | `1a2b3c4d` (opțional dacă ai un singur server) |
+| Secret | Valoare | Obligatoriu |
+|---|---|---|
+| `PTERO_API_KEY` | `ptlc_...` cheia de la pasul 1 | **DA** |
+| `PTERO_SERVER` | `1a2b3c4d` (dacă ai mai multe servere pe cont) | nu* |
+| `PTERO_URL` | `http://169.58.65.236` (e deja implicit în cod) | nu |
+
+\* dacă ai un singur server pe cont, e detectat automat.
 
 > Secretele nu pot fi citite de nimeni din repo, nici de AI. Nu le pune niciodată în fișiere.
 
@@ -62,6 +68,7 @@ Repo → **Settings** → **Secrets and variables** → **Actions** → **New re
 
 | comandă | target | ce face |
 |---|---|---|
+| `doctor` | — | verifică cheia + serverul + permisiunile (rulează-l primul) |
 | `push` | — | urcă fișierele din `files.json` |
 | `status` | — | stare, RAM/CPU, uptime, adresa de conectare |
 | `list` | `/plugins` | ce e pe server în directorul respectiv |
