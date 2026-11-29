@@ -1,0 +1,73 @@
+name: Pterodactyl
+
+# Rulezi din tab-ul Actions -> "Pterodactyl" -> Run workflow.
+# Ce fisiere se urca e ales din "files" (implicit: files.json din repo).
+
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: "Comanda: push | list | read"
+        type: choice
+        default: push
+        options: [push, list, read]
+      target:
+        description: "Pentru list/read: directorul sau fisierul de pe server (ex: / sau /server.properties)"
+        type: string
+        default: "/"
+      files:
+        description: "Config fisiere pentru push (cale in repo)"
+        type: string
+        default: "files.json"
+
+permissions:
+  contents: read
+
+jobs:
+  ptero:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descarc repo-ul
+        uses: actions/checkout@v7
+
+      - name: Verific setarile
+        env:
+          PTERO_URL: ${{ secrets.PTERO_URL }}
+          PTERO_SERVER: ${{ secrets.PTERO_SERVER }}
+          PTERO_API_KEY: ${{ secrets.PTERO_API_KEY }}
+        run: |
+          missing=""
+          [ -z "$PTERO_URL" ] && missing="$missing PTERO_URL"
+          [ -z "$PTERO_SERVER" ] && missing="$missing PTERO_SERVER"
+          [ -z "$PTERO_API_KEY" ] && missing="$missing PTERO_API_KEY"
+          if [ -n "$missing" ]; then
+            echo "::error::Lipsesc GitHub Secrets:$missing"
+            echo "Adauga-le in Settings -> Secrets and variables -> Actions (vezi README.md)."
+            exit 1
+          fi
+
+      - name: Rulez comanda
+        env:
+          PTERO_URL: ${{ secrets.PTERO_URL }}
+          PTERO_SERVER: ${{ secrets.PTERO_SERVER }}
+          PTERO_API_KEY: ${{ secrets.PTERO_API_KEY }}
+          INPUT_COMMAND: ${{ inputs.command }}
+          INPUT_TARGET: ${{ inputs.target }}
+          INPUT_FILES: ${{ inputs.files }}
+        run: |
+          set -e
+          case "$INPUT_COMMAND" in
+            push)
+              python3 ptero.py push "${INPUT_FILES:-files.json}"
+              ;;
+            list)
+              python3 ptero.py list "${INPUT_TARGET:-/}"
+              ;;
+            read)
+              python3 ptero.py read "$INPUT_TARGET"
+              ;;
+            *)
+              echo "::error::Comanda necunoscuta: $INPUT_COMMAND"
+              exit 1
+              ;;
+          esac
