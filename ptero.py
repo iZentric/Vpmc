@@ -44,7 +44,10 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-PTERO_URL = os.environ.get("PTERO_URL", "").rstrip("/")
+# Panoul Viper-MC (Pterodactyl). Nu e secret - poate sta linistit in cod.
+DEFAULT_PTERO_URL = "http://169.58.65.236"
+
+PTERO_URL = (os.environ.get("PTERO_URL") or DEFAULT_PTERO_URL).rstrip("/")
 PTERO_SERVER = os.environ.get("PTERO_SERVER", "").strip()
 PTERO_API_KEY = os.environ.get("PTERO_API_KEY", "").strip()
 CHANGED_FILE = os.environ.get("CHANGED_FILE", "").strip()
@@ -68,12 +71,10 @@ def info(msg: str) -> None:
 
 
 def check_env(need_server: bool = True) -> None:
-    missing = [n for n, v in (("PTERO_URL", PTERO_URL), ("PTERO_API_KEY", PTERO_API_KEY)) if not v]
-    if need_server and not PTERO_SERVER:
-        missing.append("PTERO_SERVER")
+    missing = [n for n, v in (("PTERO_API_KEY", PTERO_API_KEY),) if not v]
     if missing:
-        die("lipsesc setarile: " + ", ".join(missing) +
-            " (GitHub: Settings -> Secrets and variables -> Actions)")
+        die("lipseste PTERO_API_KEY. Fa o cheie pe panel: Account -> API Credentials -> "
+            "Create API Key, apoi pune-o in GitHub: Settings -> Secrets and variables -> Actions")
 
 
 def api(method: str, path: str, params=None, body=None,
@@ -93,7 +94,12 @@ def api(method: str, path: str, params=None, body=None,
         req.add_header("Content-Type", content_type)
     try:
         with urllib.request.urlopen(req, timeout=120) as resp:
-            return resp.read()
+            content = resp.read()
+            head = content[:200].lstrip().lower()
+            if head.startswith(b"<!doctype html") or head.startswith(b"<html"):
+                die(f"panelul {PTERO_URL} a raspuns cu o pagina HTML in loc de API. "
+                    "Verifica PTERO_API_KEY si PTERO_URL.")
+            return content
     except urllib.error.HTTPError as e:
         detail = e.read().decode("utf-8", "replace")[:1000]
         if ignore_errors:
@@ -107,7 +113,8 @@ def api(method: str, path: str, params=None, body=None,
             hint = " -> PTERO_SERVER gresit sau calea nu exista"
         elif e.code == 400:
             hint = " -> actiune nepermisa in starea actuala a serverului"
-        die(f"{method} {path} a esuat (HTTP {e.code}){hint}: {detail}")
+        where = "API" if path == "" else path
+        die(f"{method} {where} a esuat (HTTP {e.code}){hint}: {detail}")
     except urllib.error.URLError as e:
         die(f"nu pot ajunge la {PTERO_URL}: {e.reason}")
     return None
@@ -411,13 +418,44 @@ def push(config_path: str = "files.json", restart: str = "auto") -> None:
 
 # ---------- main ----------
 
+def doctor() -> None:
+    """Verifica setarile pas cu pas, cu mesaje clare."""
+    print(f"Panel:  {PTERO_URL}")
+    print(f"Cheie:  {'setata (' + PTERO_API_KEY[:8] + '...)' if PTERO_API_KEY else 'LIPSA'}")
+    if not PTERO_API_KEY:
+        die("adauga PTERO_API_KEY (Account -> API Credentials pe panel)")
+    servers = get_json("GET", "").get("data", [])
+    if not servers:
+        die("cheia functioneaza, dar contul nu are servere. Esti sigur ca ai facut cheia "
+            "din contul tau (nu din alt cont)?")
+    print(f"Servere pe cont: {len(servers)}")
+    for s in servers:
+        a = s["attributes"]
+        print(f"  - {a['identifier']}  {a['name']}")
+    ident = resolve_server()
+    print(f"Folosesc serverul: {ident}", flush=True)
+    d = get_json("GET", spath() + "?include=allocations").get("attributes", {})
+    print(f"  nume:       {d.get('name', '?')}")
+    print(f"  stare:      {current_state()}")
+    perms = set(d.get("user_permissions") or [])
+    for need in ("control.console", "control.restart", "file.read", "file.write"):
+        mark = "DA" if need in perms else ("?" if not perms else "LIPSA")
+        print(f"  permisiune: {need:16} {mark}")
+    files = get_json("GET", spath() + "/files/list", params={"directory": "/"}).get("data", [])
+    print(f"  fisiere in /: {len(files)}  -> API-ul de fisiere merge")
+    print("\nTOTUL E OK. Poti rula: python3 ptero.py status")
+
+
 def main() -> None:
     args = [a for a in sys.argv[1:] if a != ""]
     if not args:
-        die("comenzi: status | list | read | logs | push | restart | cmd | mkdir | rm | mv | zip | unzip | pull | download")
+        die("comenzi: doctor | status | list | read | logs | push | restart | cmd | mkdir | rm | "
+            "mv | zip | unzip | pull | download")
     cmd, rest = args[0], args[1:]
-    check_env(need_server=cmd not in ("help",))
-    if cmd == "status":
+    check_env()
+    if cmd == "doctor":
+        doctor()
+    elif cmd == "status":
         status()
     elif cmd == "list":
         list_dir(rest[0] if rest else "/")

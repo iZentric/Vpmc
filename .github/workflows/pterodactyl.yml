@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       command:
-        description: "Comanda: push | status | list | read | logs | cmd | restart | pull | mkdir | rm | mv | zip | unzip"
+        description: "Comanda: doctor | push | status | list | read | logs | cmd | restart | pull | mkdir | rm | mv | zip | unzip"
         type: string
         default: "push"
       target:
@@ -57,14 +57,11 @@ jobs:
 
       - name: Verific setarile
         env:
-          PTERO_URL: ${{ secrets.PTERO_URL }}
           PTERO_API_KEY: ${{ secrets.PTERO_API_KEY }}
         run: |
-          missing=""
-          [ -z "$PTERO_URL" ] && missing="$missing PTERO_URL"
-          [ -z "$PTERO_API_KEY" ] && missing="$missing PTERO_API_KEY"
-          if [ -n "$missing" ]; then
-            echo "::error::Lipsesc GitHub Secrets:$missing (Settings -> Secrets and variables -> Actions)"
+          # PTERO_URL are valoare implicita in ptero.py (panelul Viper-MC).
+          if [ -z "$PTERO_API_KEY" ]; then
+            echo "::error::Lipseste secretul PTERO_API_KEY. Panel -> Account -> API Credentials -> Create API Key, apoi GitHub -> Settings -> Secrets and variables -> Actions."
             exit 1
           fi
 
