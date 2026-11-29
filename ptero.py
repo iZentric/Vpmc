@@ -14,6 +14,8 @@ Ce faci o singura data (5 minute):
        PTERO_API_KEY  = cheia creata la pasul 1
   3. Ruleaza workflow-ul "Pterodactyl" din tab-ul Actions.
 
+Comenzi: list | read | write | upload | push | restart
+
 Rulare locala (optional):
   PTERO_URL=... PTERO_SERVER=... PTERO_API_KEY=... python3 ptero.py list /
 """
@@ -85,6 +87,12 @@ def read_file(path: str) -> None:
     sys.stdout.write(api("GET", "/files/contents", {"file": path}).decode("utf-8", "replace"))
 
 
+def power(action: str) -> None:
+    """action: start | restart | stop | kill"""
+    api("POST", "/power", body=json.dumps({"signal": action}).encode())
+    print(f"  OK  semnal trimis: {action}")
+
+
 def write_remote(remote_path: str, local_path: str) -> None:
     """Copiaza un fisier local peste un fisier de pe server (creaza-l daca nu exista)."""
     if not os.path.isfile(local_path):
@@ -117,8 +125,11 @@ def push(source: str | None = None) -> None:
         die(f"files.json nu e JSON valid: {e}")
     if isinstance(mapping, list):
         mapping = {item["local"]: item["remote"] for item in mapping}
-    if not isinstance(mapping, dict) or not mapping:
-        die("FILES_JSON trebuie sa fie obiect {local: remote} sau lista [{local, remote}]")
+    if not isinstance(mapping, dict):
+        die("files.json trebuie sa fie obiect {local: remote} sau lista [{local, remote}]")
+    if not mapping:
+        print("files.json e gol - nu am ce sa urc. Adauga o linie si ruleaza din nou.")
+        return
     for local, remote in mapping.items():
         write_remote(remote, local)
 
@@ -128,8 +139,11 @@ def main() -> None:
     args = sys.argv[1:]
     if not args:
         die("comenzi: list [dir] | read <fisier> | write <fisier_remote> <fisier_local> | "
-            "upload <local> <dir_remote> | push")
+            "upload <local> <dir_remote> | push [files.json] | restart")
     cmd = args[0]
+    if cmd in ("restart", "start", "stop", "kill"):
+        power(cmd)
+        return
     if cmd == "list":
         list_dir(args[1] if len(args) > 1 else "/")
     elif cmd == "read" and len(args) > 1:

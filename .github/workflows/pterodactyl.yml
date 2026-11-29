@@ -7,10 +7,10 @@ on:
   workflow_dispatch:
     inputs:
       command:
-        description: "Comanda: push | list | read"
+        description: "Comanda: push | list | read | restart"
         type: choice
         default: push
-        options: [push, list, read]
+        options: [push, list, read, restart]
       target:
         description: "Pentru list/read: directorul sau fisierul de pe server (ex: / sau /server.properties)"
         type: string
@@ -65,6 +65,9 @@ jobs:
               ;;
             read)
               python3 ptero.py read "$INPUT_TARGET"
+              ;;
+            restart)
+              python3 ptero.py restart
               ;;
             *)
               echo "::error::Comanda necunoscuta: $INPUT_COMMAND"
