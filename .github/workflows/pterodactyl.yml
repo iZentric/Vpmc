@@ -1,49 +1,93 @@
 name: Pterodactyl
 
-# Rulezi din tab-ul Actions -> "Pterodactyl" -> Run workflow.
-# Ce fisiere se urca e ales din "files" (implicit: files.json din repo).
+# Sync automat: la fiecare push pe main (fisiere din files/ sau files.json)
+# se urca DOAR fisierele modificate. Poti porni si instant din alta parte
+# (telefon / script) cu trigger.sh -> repository_dispatch, sau manual de aici.
+#
+# Secrete necesare: PTERO_URL, PTERO_API_KEY (si PTERO_SERVER daca ai >1 server)
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "files/**"
+      - "files.json"
+  repository_dispatch:
+    types: [ptero-sync]
   workflow_dispatch:
     inputs:
       command:
-        description: "Comanda: push | list | read | restart"
-        type: choice
-        default: push
-        options: [push, list, read, restart]
-      target:
-        description: "Pentru list/read: directorul sau fisierul de pe server (ex: / sau /server.properties)"
+        description: "Comanda: push | status | list | read | logs | cmd | restart | pull | mkdir | rm | mv | zip | unzip"
         type: string
-        default: "/"
-      files:
-        description: "Config fisiere pentru push (cale in repo)"
+        default: "push"
+      target:
+        description: "Argument principal (dir/fisier/comanda/cale)"
+        type: string
+        default: ""
+      target2:
+        description: "Al doilea argument (pentru upload/download/mv/zip)"
+        type: string
+        default: ""
+      restart:
+        description: "Restart dupa push"
+        type: choice
+        default: auto
+        options: [auto, always, never]
+      config:
+        description: "Configul de sync (implicit files.json)"
         type: string
         default: "files.json"
 
 permissions:
   contents: read
 
+concurrency:
+  group: ptero-sync
+  cancel-in-progress: false
+
 jobs:
   ptero:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Descarc repo-ul
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Verific setarile
         env:
           PTERO_URL: ${{ secrets.PTERO_URL }}
-          PTERO_SERVER: ${{ secrets.PTERO_SERVER }}
           PTERO_API_KEY: ${{ secrets.PTERO_API_KEY }}
         run: |
           missing=""
           [ -z "$PTERO_URL" ] && missing="$missing PTERO_URL"
-          [ -z "$PTERO_SERVER" ] && missing="$missing PTERO_SERVER"
           [ -z "$PTERO_API_KEY" ] && missing="$missing PTERO_API_KEY"
           if [ -n "$missing" ]; then
-            echo "::error::Lipsesc GitHub Secrets:$missing"
-            echo "Adauga-le in Settings -> Secrets and variables -> Actions (vezi README.md)."
+            echo "::error::Lipsesc GitHub Secrets:$missing (Settings -> Secrets and variables -> Actions)"
             exit 1
+          fi
+
+      - name: Calculez fisierele schimbate
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+          PAYLOAD_PATHS: ${{ toJSON(github.event.client_payload.paths) }}
+        run: |
+          rm -f /tmp/changed.txt
+          if [ "$EVENT" = "push" ] && [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then
+            git diff --name-only --diff-filter=ACMR "$BEFORE" "$SHA" -- files/ > /tmp/changed.txt || true
+          elif [ "$PAYLOAD_PATHS" != "null" ] && [ -n "$PAYLOAD_PATHS" ]; then
+            printf '%s' "$PAYLOAD_PATHS" | python3 -c 'import json,sys; p=json.load(sys.stdin); print("\n".join(p) if isinstance(p,list) else p)' > /tmp/changed.txt
+          fi
+          if [ -f /tmp/changed.txt ]; then
+            echo "Fisiere schimbate:"; cat /tmp/changed.txt
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Fara lista de diferente -> urc tot configul."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Rulez comanda
@@ -51,26 +95,30 @@ jobs:
           PTERO_URL: ${{ secrets.PTERO_URL }}
           PTERO_SERVER: ${{ secrets.PTERO_SERVER }}
           PTERO_API_KEY: ${{ secrets.PTERO_API_KEY }}
-          INPUT_COMMAND: ${{ inputs.command }}
-          INPUT_TARGET: ${{ inputs.target }}
-          INPUT_FILES: ${{ inputs.files }}
+          CHANGED_FILE: ${{ steps.diff.outputs.changed == 'true' && '/tmp/changed.txt' || '' }}
+          EVENT_COMMAND: ${{ github.event.client_payload.command || inputs.command || '' }}
+          EVENT_RESTART: ${{ github.event.client_payload.restart || inputs.restart || 'auto' }}
+          EVENT_TARGET: ${{ inputs.target }}
+          EVENT_TARGET2: ${{ inputs.target2 }}
+          EVENT_CONFIG: ${{ inputs.config || 'files.json' }}
         run: |
           set -e
-          case "$INPUT_COMMAND" in
-            push)
-              python3 ptero.py push "${INPUT_FILES:-files.json}"
+          case "$EVENT_COMMAND" in
+            push|"")
+              # "" = push pe main sau repository_dispatch fara comanda -> sync normal
+              python3 ptero.py push "$EVENT_CONFIG" --restart "${EVENT_RESTART:-auto}"
               ;;
-            list)
-              python3 ptero.py list "${INPUT_TARGET:-/}"
-              ;;
-            read)
-              python3 ptero.py read "$INPUT_TARGET"
-              ;;
-            restart)
-              python3 ptero.py restart
+            cmd)
+              python3 ptero.py cmd "${EVENT_TARGET:-say Sync din GitHub!}"
               ;;
             *)
-              echo "::error::Comanda necunoscuta: $INPUT_COMMAND"
-              exit 1
+              python3 ptero.py "$EVENT_COMMAND" "$EVENT_TARGET" "$EVENT_TARGET2"
               ;;
           esac
+
+      - name: Rezumat
+        if: always()
+        run: |
+          if [ -f "$GITHUB_STEP_SUMMARY" ]; then
+            { echo ""; echo "---"; echo "Rulat de \`${{ github.event_name }}\` pe \`${{ github.ref_name }}\`."; } >> "$GITHUB_STEP_SUMMARY"
+          fi
