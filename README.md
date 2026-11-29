@@ -1,77 +1,132 @@
-# Modifica fisierele serverului tau Minecraft din GitHub
+# Vpmc — serverul Minecraft, controlat din GitHub
 
-Serverul e pe Pterodactyl (probabil prin hosting gen Zap-Hosting / PloxHost / PebbleHost / un panel propriu).
-Nu ai nevoie de PC pornit, SSH sau file manager: tu editezi fisierele in acest repo, iar GitHub le urca pe server.
+Serverul rulează pe **Pterodactyl** (hosting gen Zap-Hosting / PloxHost / PebbleHost / panel propriu).
+Cu repo-ul ăsta nu ai nevoie de PC, SSH sau file manager: **editezi fișierele aici, iar GitHub le urcă pe server** — și poți trimite comenzi în consolă, restarta, opri/porni, descărca jar-uri direct pe nod etc.
 
-## Ce faci o singura data (5 minute)
+## Cum funcționează (pe scurt)
 
-### 1. Faci o cheie API in panoul Pterodactyl
-- Intri in panoul serverului (linkul tau, ex. `https://panel.exemplu.ro`)
-- Sus dreapta: **Account** → **API Credentials** → **Create API Key**
-  - Atentie: e cea din contul tau de **client**, NU "Application API" (aia e doar pentru admin)
-  - Permisiuni: **Files → Read + Write** (si restul pot ramane bifate, nu strica)
-- Copiaza cheia (incepe de obicei cu `ptlc_`) si salveaza-o undeva sigur
+```
+ tu editezi files/...  ──push──▶  GitHub Actions  ──API──▶  panel Pterodactyl  ──▶  server
+        (browser/AI)                (runner, ~15s)                (Wings)
+```
 
-### 2. Afli ID-ul serverului
-Din linkul panoului: `https://panel.exemplu.ro/server/1a2b3c4d` → ID-ul e `1a2b3c4d`
-(este asa-numitul *short UUID*; il gasesti si in lista de servere, fiecare are un link asemanator)
+- **Sync automat**: la fiecare push pe `main` care atinge `files/**` sau `files.json`, se urcă **doar fișierele modificate** din commit.
+- **Restart inteligent**: dacă s-a schimbat ceva din `restart_when` (`/server.properties`, `/plugins/**`, …), serverul e restartat automat și se așteaptă să fie `running`; apoi rulează `command` din `files.json`.
+- **Trigger instant din telefon/script**: `./trigger.sh restart`, `./trigger.sh cmd "say hi"`, `./trigger.sh pull <url> /plugins`.
+- **Pauză/resume**: workflow-ul **Pause** (buton) + opțional un `cron` care îl pornește la o oră fixă.
 
-### 3. Pui setarile in GitHub (nu in cod!)
-In acest repo: **Settings** → **Secrets and variables** → **Actions** → **New repository secret**
+## Ce faci o singură dată (~5 minute)
+
+### 1. Cheie API în Pterodactyl
+Panel → **Account** → **API Credentials** → **Create API Key**.
+Bifează: **Files** (Read + Write), **Control** (console/start/stop/restart), **Backups** dacă vrei.
+⚠️ E cheia din contul de **client** (pagina ta), nu „Application API" (aia e de admin și n-are acces la server).
+
+### 2. ID-ul serverului
+Din URL: `https://panel.exemplu.ro/server/1a2b3c4d` → `1a2b3c4d`.
+Dacă ai **un singur** server pe cont, poți sări peste `PTERO_SERVER` — scriptul îl detectează singur.
+
+### 3. Secrete în GitHub
+Repo → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**:
 
 | Secret | Valoare |
 |---|---|
-| `PTERO_URL` | `https://panel.exemplu.ro` (fara `/` la final) |
-| `PTERO_SERVER` | `1a2b3c4d` (ID-ul de la pasul 2) |
-| `PTERO_API_KEY` | cheia de la pasul 1 |
+| `PTERO_URL` | `https://panel.exemplu.ro` (fără `/` la final) |
+| `PTERO_API_KEY` | `ptlc_...` cheia de la pasul 1 |
+| `PTERO_SERVER` | `1a2b3c4d` (opțional dacă ai un singur server) |
 
-> Secrets nu pot fi citite de nimeni din repo, nici de mine. Nu le pune niciodata direct in fisiere.
+> Secretele nu pot fi citite de nimeni din repo, nici de AI. Nu le pune niciodată în fișiere.
 
-## Cum modifici fisiere (partea rapida, de fiecare data)
+## Cum modifici ceva (partea de zi cu zi)
 
-1. Editi in repo fisierul dorit (ex. `files/server.properties`) — ori direct in browser pe GitHub (butonul ✏️), ori prin PR-uri facute de AI (Arena etc.)
-2. Spui in `files.json` ce se urca si unde:
+1. Editezi în repo, ex. `files/server.properties` (browser: butonul ✏️; sau ceri AI-ului un PR — orice merge pe `main` declanșează sync-ul).
+2. (opțional) adaugi corespondența în `files.json` dacă e un fișier nou.
+3. Push → gata. În tab **Actions → Pterodactyl** vezi exact ce s-a urcat, iar dacă a fost nevoie, restartul.
+
+`files.json` complet:
 
 ```json
 {
-  "files/server.properties": "/server.properties",
-  "files/plugins/EssentialsX/config.yml": "/plugins/EssentialsX/config.yml"
+  "files": {
+    "files/server.properties": "/server.properties",
+    "files/plugins/EssentialsX/config.yml": "/plugins/EssentialsX/config.yml"
+  },
+  "restart_when": ["/server.properties", "/plugins/**", "/config/**", "/world/datapacks/**"],
+  "command": "say Serverul a fost actualizat din GitHub!"
 }
 ```
 
-3. **Actions** → **Pterodactyl** → **Run workflow** → `push` → Run
-4. Gandit! Nu uita ca de obicei trebuie **restart la server** ca sa se aplice (de ex. `server.properties`, configurarile de plugin)
+## Butoane și comenzi rapide
 
-Vrei sa vezi ce e pe server inainte sa schimbi ceva? Ruleaza workflow-ul cu `list` (si directorul in campul `target`, ex. `/plugins`) sau cu `read` si calea fisierului.
+**Tab Actions → Pterodactyl → Run workflow** — câmpul `command`:
 
-## Cazul cel mai frecvent: server.properties
+| comandă | target | ce face |
+|---|---|---|
+| `push` | — | urcă fișierele din `files.json` |
+| `status` | — | stare, RAM/CPU, uptime, adresa de conectare |
+| `list` | `/plugins` | ce e pe server în directorul respectiv |
+| `read` | `/logs/latest.log` | afișează un fișier |
+| `logs` | `80` | ultimele linii din `logs/latest.log` |
+| `cmd` | `say Salut!` | trimite comandă în consolă |
+| `restart` / `start` / `stop` / `kill` | — | controlul puterii |
+| `pull` | `https://.../Plugin.jar` + target2 `/plugins` | **nodul descarcă singur jar-ul** (rapid, fără upload prin GitHub) |
+| `mkdir` / `rm` / `mv` | calea (și a doua cale la `mv`) | operații pe fișiere |
+| `zip` / `unzip` | `/nume.zip` | arhivează / dezarhivează |
 
-In repo, fisierul e `files/server.properties`. Workflow-ul il urca exact peste `/server.properties` de pe server.
-Poti verifica rezultatul ruland din nou workflow-ul cu `read` si `target=/server.properties`.
-
-## Merge si local, daca ai terminalul la indemana
+**Trigger instant** (fără să intri în GitHub):
 
 ```bash
-export PTERO_URL=https://panel.exemplu.ro
-export PTERO_SERVER=1a2b3c4d
-export PTERO_API_KEY=ptlc_...
-python3 ptero.py list /
-python3 ptero.py read /server.properties
-python3 ptero.py write /server.properties files/server.properties
-python3 ptero.py push          # urca tot din files.json
+# o dată: pune token-ul într-un fișier
+cat > ~/.ptero-sync <<'EOF'
+GH_TOKEN=github_pat_...      # fine-grained, doar Actions: Read and write pe acest repo
+REPO=iZentric/Vpmc
+EOF
+chmod 600 ~/.ptero-sync
+
+./trigger.sh                 # sync
+./trigger.sh restart         # restart
+./trigger.sh cmd "say yo"    # consolă
+./trigger.sh pull https://cdn.../EssentialsX.jar /plugins
 ```
 
-## Daca ceva nu merge
+Pe telefon: faci o **scurtătură iOS / widget Android** care deschide un URL — vezi secțiunea de mai jos. Cel mai simplu: deschizi `https://github.com/iZentric/Vpmc/actions/workflows/pterodactyl.yml` → **Run workflow** (merge și din browserul telefonului).
 
-| Eroare | Cauza cel mai probabil |
+## Opțional: porește/oprește serverul ca să economisești resurse
+
+Workflow-ul **Pause** are butoane `pause` / `resume` / `toggle`.
+În `.github/workflows/pause.yml` există un `cron` comentat — dacă vrei ca serverul să pornească singur la o oră fixă (ex. 11:00 RO = 09:00 UTC), decomentează linia:
+
+```yaml
+schedule:
+  - cron: "0 9 * * *"   # pornește zilnic la 11:00 ora României (iarna)
+```
+
+> Notă: GitHub poate întârzia cron-urile cu câteva minute și nu garantează ora exactă.
+
+## Rulare locală (dacă ai terminal)
+
+```bash
+export PTERO_URL=https://panel.exemplu.ro PTERO_API_KEY=ptlc_... PTERO_SERVER=1a2b3c4d
+python3 ptero.py status
+python3 ptero.py list /plugins
+python3 ptero.py logs 100
+python3 ptero.py pull https://cdn.modrinth.com/.../LuckPerms.jar /plugins
+python3 ptero.py push files.json --restart always
+```
+
+## Dacă ceva nu merge
+
+| Eroare | Cauză |
 |---|---|
-| `HTTP 401` | cheia e gresita / expirata. Refă-o in Account → API Credentials |
-| `HTTP 403` | cheii ii lipseste `Files: Write`, sau ai folosit "Application API" in loc de "Account API" |
-| `HTTP 404` | `PTERO_SERVER` gresit (trebuie ID-ul scurt din `/server/<ID>`) |
-| `nu pot ajunge la ...` | `PTERO_URL` gresit sau panoul nu e accesibil public |
+| `HTTP 401` | cheie greșită/expirată → refă API Key |
+| `HTTP 403` | cheii îi lipsesc permisiuni (Files write / Control / Console) sau ai folosit „Application API" |
+| `HTTP 404` | `PTERO_SERVER` greșit sau calea nu există |
+| `nu pot ajunge la ...` | `PTERO_URL` greșit / panelul nu e public |
+| `Server Offline (400)` la `cmd` | serverul e oprit — dă `start` întâi |
+| Actions nu are butonul „Run workflow" | workflow-ul trebuie să fie pe branch-ul `main` |
 
-## Note de siguranta
+## Siguranță
 
-- Cheia API poate face orice are bifat; daca vrei minim de risc, lasa bifat doar **Files**.
-- Nu comite niciodata cheia in repo. Doar in Secrets.
-- Workflow-ul poate rula doar cine are drept de scriere in repo.
+- Cheia API poate face tot ce ai bifat — lasă bifat minimul necesar (Files + Control + Console).
+- Nu comite cheia. Doar în GitHub Secrets.
+- `files.json` nu urcă fișiere care nu-s în repo; `rm` e permanentă — fă un backup înainte (`zip /backup-$(date +%F).zip /world`).
