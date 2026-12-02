@@ -15,7 +15,8 @@ forced-hosts = {}
 [servers]
 	lobby = "172.18.0.2:25566"
 	survival = "172.18.0.4:25567"
-	try = ["lobby", "survival"]
+	oneblock = "127.0.0.1:25568"
+	try = ["lobby", "survival", "oneblock"]
 
 [advanced]
 	compression-threshold = 256
