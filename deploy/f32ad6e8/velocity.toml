@@ -16,6 +16,7 @@ forced-hosts = {}
 	lobby = "169.58.65.236:25566"
 	survival = "169.58.65.236:25567"
 	oneblock = "169.58.65.236:25569"
+	try = ["lobby", "survival", "oneblock"]
 
 [advanced]
 	compression-threshold = 256
@@ -51,4 +52,3 @@ forced-hosts = {}
 	description = false
 	favicon = false
 	modinfo = false
-
