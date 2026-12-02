@@ -15,7 +15,6 @@ forced-hosts = {}
 [servers]
 	lobby = "169.58.65.236:25566"
 	survival = "169.58.65.236:25567"
-	try = ["lobby", "survival", "oneblock"]
 	oneblock = "169.58.65.236:25569"
 
 [advanced]
