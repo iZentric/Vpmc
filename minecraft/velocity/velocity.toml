@@ -13,9 +13,9 @@ enable-player-address-logging = false
 forced-hosts = {}
 
 [servers]
-	lobby = "172.18.0.2:25566"
-	survival = "172.18.0.4:25567"
-	oneblock = "127.0.0.1:25568"
+	lobby = "127.0.0.1:25566"
+	survival = "169.58.65.236:25567"
+	oneblock = "169.58.65.236:25569"
 	try = ["lobby", "survival", "oneblock"]
 
 [advanced]

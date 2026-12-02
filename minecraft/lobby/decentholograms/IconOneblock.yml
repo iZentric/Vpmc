@@ -9,4 +9,8 @@ pages:
 - lines:
   - content: '#ICON: GRASS'
     height: 0.3
-  actions: {}
+  actions:
+  left:
+    - "COMMAND /server oneblock"
+  right:
+    - "COMMAND /server oneblock"
