@@ -1,0 +1,113 @@
+# Pune fișierul ca: .github/workflows/ptero-deploy.yml
+#
+# Convenție: orice fișier din deploy/<SERVER_ID>/<cale pe server>
+# ajunge pe serverul <SERVER_ID> la /<cale pe server>.
+#   ex: deploy/f32ad6e8/plugins/fastmotd/config.yml
+#       -> serverul f32ad6e8, /plugins/fastmotd/config.yml
+#
+# Secrete necesare (Settings -> Secrets and variables -> Actions):
+#   PTERO_URL  = https://panoul-tau.exemplu.ro   (fără / la final)
+#   PTERO_KEY  = cheia API de client (ptlc_...) din Account -> API Credentials
+#
+# Restart: bifezi "restart" la rularea manuală SAU pui [restart] în mesajul commit-ului.
+
+name: Deploy to Pterodactyl
+
+on:
+  push:
+    branches: [main, deploy]
+    paths: ["deploy/**"]
+  workflow_dispatch:
+    inputs:
+      restart:
+        description: "Restart server după upload"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ptero-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PTERO_URL: ${{ secrets.PTERO_URL }}
+      PTERO_KEY: ${{ secrets.PTERO_KEY }}
+      RESTART_INPUT: ${{ inputs.restart }}
+      COMMIT_MSG: ${{ github.event.head_commit.message }}
+      BEFORE: ${{ github.event.before }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Upload + verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          PTERO_URL="${PTERO_URL%/}"
+
+          api() {
+            local method=$1 path=$2; shift 2
+            curl -sS --max-time 60 -o /tmp/resp -w '%{http_code}' -X "$method" \
+              -H "Authorization: Bearer $PTERO_KEY" \
+              -H "Accept: Application/vnd.pterodactyl.v1+json" \
+              "$@" "$PTERO_URL/api/client/servers/$path"
+          }
+
+          # Ce urcăm: la push doar fișierele schimbate, la rulare manuală tot din deploy/
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ -n "$BEFORE" ] && ! [[ "$BEFORE" =~ ^0+$ ]]; then
+            files=$(git diff --name-only --diff-filter=AM "$BEFORE" "$GITHUB_SHA" -- deploy/ 2>/dev/null || git ls-files deploy/)
+          else
+            files=$(git ls-files deploy/)
+          fi
+
+          if [ -z "$files" ]; then echo "Nimic de urcat."; exit 0; fi
+
+          declare -A servers=()
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            rel="${f#deploy/}"
+            sid="${rel%%/*}"
+            remote="/${rel#*/}"
+
+            # creează folderele (dacă există deja, eroarea se ignoră)
+            dir="$(dirname "$remote")"; root=""
+            if [ "$dir" != "/" ]; then
+              IFS='/' read -ra parts <<< "${dir#/}"
+              for p in "${parts[@]}"; do
+                api POST "$sid/files/create-folder" -H "Content-Type: application/json" \
+                  -d "$(jq -cn --arg r "${root:-/}" --arg n "$p" '{root:$r,name:$n}')" >/dev/null || true
+                root="$root/$p"
+              done
+            fi
+
+            enc="$(jq -rn --arg v "$remote" '$v|@uri')"
+
+            # scrie: calea în ?file=, corpul = conținutul brut
+            code="$(api POST "$sid/files/write?file=$enc" -H "Content-Type: text/plain" --data-binary @"$f")"
+            if [ "$code" != "204" ]; then
+              echo "::error::write $sid $remote -> HTTP $code: $(head -c 300 /tmp/resp)"; exit 1
+            fi
+
+            # verifică: citește înapoi și compară byte cu byte
+            code="$(api GET "$sid/files/contents?file=$enc")"
+            if [ "$code" != "200" ] || ! cmp -s /tmp/resp "$f"; then
+              echo "::error::verificare eșuată $sid $remote (HTTP $code)"; exit 1
+            fi
+
+            echo "OK  $sid  $remote"
+            servers[$sid]=1
+          done <<< "$files"
+
+          if [ "$RESTART_INPUT" = "true" ] || grep -qiF '[restart]' <<< "${COMMIT_MSG:-}"; then
+            for sid in "${!servers[@]}"; do
+              code="$(api POST "$sid/power" -H "Content-Type: application/json" -d '{"signal":"restart"}')"
+              echo "restart $sid -> HTTP $code"
+            done
+          fi

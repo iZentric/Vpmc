@@ -1,0 +1,17 @@
+serializer: MINIMESSAGE
+
+main:
+  descriptions:
+    - '<gradient:#FF4500:#FF8C00>* <bold>V I P E R   M C</bold> *{NL}<reset><gray>FIRE  Comunitate Romania  •  Survival | Lobby | Minigames'
+    - '<gradient:#00B4D8:#0077BE>~ <bold>V I P E R   M C</bold> ~{NL}<reset><gray>RO  IP: 169.58.65.236:25565  •  1.21.x'
+    - '<gradient:#8E2DE2:#4A00E0>+ <bold>V I P E R   M C</bold> +{NL}<reset><gray>Comunitate Romania  •  Network'
+    - '<gradient:#00FF00:#228B22>> <bold>V I P E R   M C</bold> >{NL}<reset><gray>Survival | Lobby | Minigames  •  IP: 169.58.65.236:25565'
+    - '<gradient:#FFD700:#FFF200># <bold>V I P E R   M C</bold> #{NL}<reset><gray>Comunitate Romania  •  500 sloturi'
+  favicons: []
+  information:
+    - '<gray>IP: 169.58.65.236:25565'
+    - '<gray>Versiune: 1.21.x'
+    - ''
+    - '<gray>Survival | Lobby | Minigames'
+  max-count-type: VARIABLE
+  max-count: 500
