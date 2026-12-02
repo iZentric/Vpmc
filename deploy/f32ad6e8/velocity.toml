@@ -51,3 +51,5 @@ forced-hosts = {}
 	description = false
 	favicon = false
 	modinfo = false
+
+# restart trigger
