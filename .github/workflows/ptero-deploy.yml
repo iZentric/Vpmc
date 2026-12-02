@@ -36,7 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      PTERO_URL: ${{ secrets.PTERO_URL }}
+      PTERO_URL: "http://169.58.65.236"
       PTERO_API_KEY: ${{ secrets.PTERO_API_KEY }}
       RESTART_INPUT: ${{ inputs.restart }}
       COMMIT_MSG: ${{ github.event.head_commit.message }}
@@ -51,7 +51,7 @@ jobs:
           curl -sS --max-time 30 \
             -H "Authorization: Bearer ${{ secrets.PTERO_API_KEY }}" \
             -H "Accept: Application/vnd.pterodactyl.v1+json" \
-            "${{ secrets.PTERO_URL }}/api/client" | python3 -c "
+            "http://169.58.65.236/api/client" | python3 -c "
 import json, sys
 data = json.load(sys.stdin)
 print('=== TOATE SERVERELE ===')
@@ -65,7 +65,7 @@ print('=======================')
         shell: bash
         run: |
           set -euo pipefail
-          PTERO_URL="${PTERO_URL%/}"
+          PTERO_URL="http://169.58.65.236"
 
           api() {
             local method=$1 path=$2; shift 2
