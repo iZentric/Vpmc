@@ -46,6 +46,21 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: List all servers
+        run: |
+          curl -sS --max-time 30 \
+            -H "Authorization: Bearer ${{ secrets.PTERO_KEY }}" \
+            -H "Accept: Application/vnd.pterodactyl.v1+json" \
+            "${{ secrets.PTERO_URL }}/api/client" | python3 -c "
+import json, sys
+data = json.load(sys.stdin)
+print('=== TOATE SERVERELE ===')
+for s in data.get('data', []):
+    a = s['attributes']
+    print(f\"  ID: {a['identifier']} | Name: {a['name']}\")
+print('=======================')
+"
+
       - name: Upload + verify
         shell: bash
         run: |
