@@ -6,8 +6,8 @@
 #       -> serverul f32ad6e8, /plugins/fastmotd/config.yml
 #
 # Secrete necesare (Settings -> Secrets and variables -> Actions):
-#   PTERO_URL  = https://panoul-tau.exemplu.ro   (fără / la final)
-#   PTERO_KEY  = cheia API de client (ptlc_...) din Account -> API Credentials
+#   PTERO_URL      = http://169.58.65.236   (fără / la final)
+#   PTERO_API_KEY  = cheia API de client (ptlc_...) din Account -> API Credentials
 #
 # Restart: bifezi "restart" la rularea manuală SAU pui [restart] în mesajul commit-ului.
 
@@ -37,7 +37,7 @@ jobs:
     timeout-minutes: 10
     env:
       PTERO_URL: ${{ secrets.PTERO_URL }}
-      PTERO_KEY: ${{ secrets.PTERO_KEY }}
+      PTERO_API_KEY: ${{ secrets.PTERO_API_KEY }}
       RESTART_INPUT: ${{ inputs.restart }}
       COMMIT_MSG: ${{ github.event.head_commit.message }}
       BEFORE: ${{ github.event.before }}
@@ -49,7 +49,7 @@ jobs:
       - name: List all servers
         run: |
           curl -sS --max-time 30 \
-            -H "Authorization: Bearer ${{ secrets.PTERO_KEY }}" \
+            -H "Authorization: Bearer ${{ secrets.PTERO_API_KEY }}" \
             -H "Accept: Application/vnd.pterodactyl.v1+json" \
             "${{ secrets.PTERO_URL }}/api/client" | python3 -c "
 import json, sys
@@ -70,7 +70,7 @@ print('=======================')
           api() {
             local method=$1 path=$2; shift 2
             curl -sS --max-time 60 -o /tmp/resp -w '%{http_code}' -X "$method" \
-              -H "Authorization: Bearer $PTERO_KEY" \
+              -H "Authorization: Bearer $PTERO_API_KEY" \
               -H "Accept: Application/vnd.pterodactyl.v1+json" \
               "$@" "$PTERO_URL/api/client/servers/$path"
           }
